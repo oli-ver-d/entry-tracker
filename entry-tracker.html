@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A simple entry tracker that counts and ranks submissions, stored locally in your browser." />
+  <title>Entry tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #ffffff;
+      --bg2: #f5f4f0;
+      --bg3: #eceae3;
+      --text: #1a1a1a;
+      --text2: #666666;
+      --text3: #999999;
+      --border: rgba(0, 0, 0, 0.12);
+      --border2: rgba(0, 0, 0, 0.22);
+      --accent: #1a1a1a;
+      --accent-text: #ffffff;
+      --badge-bg: #e8f0fe;
+      --badge-text: #1a56a0;
+      --bar: #b5d4f4;
+      --danger-bg: #fcebeb;
+      --danger-text: #a32d2d;
+      --danger-border: rgba(163, 45, 45, 0.25);
+      --row-hover: #f5f4f0;
+      --del: #bbbbbb;
+      --del-hover: #a32d2d;
+    }
+
+    [data-theme="dark"] {
+      --bg: #1c1c1e;
+      --bg2: #2c2c2e;
+      --bg3: #3a3a3c;
+      --text: #f2f2f7;
+      --text2: #aeaeb2;
+      --text3: #636366;
+      --border: rgba(255, 255, 255, 0.10);
+      --border2: rgba(255, 255, 255, 0.20);
+      --accent: #f2f2f7;
+      --accent-text: #1c1c1e;
+      --badge-bg: #0c447c;
+      --badge-text: #b5d4f4;
+      --bar: #185fa5;
+      --danger-bg: #3d1a1a;
+      --danger-text: #f09595;
+      --danger-border: rgba(240, 149, 149, 0.25);
+      --row-hover: #2c2c2e;
+      --del: #555555;
+      --del-hover: #f09595;
+    }
+
+    html { font-size: 16px; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ── Skip link ── */
+    .skip-link {
+      position: absolute;
+      top: -40px;
+      left: 0;
+      background: var(--accent);
+      color: var(--accent-text);
+      padding: 8px 16px;
+      font-size: 14px;
+      border-radius: 0 0 8px 0;
+      z-index: 100;
+      transition: top 0.15s;
+    }
+    .skip-link:focus { top: 0; }
+
+    /* ── Layout ── */
+    .app {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.75rem;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 500;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .theme-btn {
+      background: var(--bg2);
+      border: 0.5px solid var(--border);
+      border-radius: 20px;
+      padding: 5px 14px;
+      font-size: 13px;
+      color: var(--text2);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s;
+    }
+    .theme-btn:hover { background: var(--bg3); }
+    .theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ── Input row ── */
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 1.5rem;
+    }
+
+    .input-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 0.5px solid var(--border2);
+      border-radius: 10px;
+      padding: 0 14px;
+      height: 42px;
+      font-size: 15px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s, background 0.2s;
+    }
+    .input-row input::placeholder { color: var(--text3); }
+    .input-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(26,26,26,0.08); }
+    [data-theme="dark"] .input-row input:focus { box-shadow: 0 0 0 3px rgba(242,242,247,0.1); }
+
+    .btn-add {
+      background: var(--accent);
+      color: var(--accent-text);
+      border: none;
+      border-radius: 10px;
+      padding: 0 20px;
+      height: 42px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+    .btn-add:hover { opacity: 0.8; }
+    .btn-add:active { transform: scale(0.98); }
+    .btn-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ── List ── */
+    #list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .entry-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 0.5px solid var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .entry-row:hover { background: var(--row-hover); border-color: var(--border2); }
+    .entry-row:active { transform: scale(0.995); }
+    .entry-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .entry-inner { flex: 1; min-width: 0; }
+
+    .entry-name {
+      font-size: 15px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 5px;
+    }
+
+    .entry-bar-track {
+      height: 3px;
+      border-radius: 2px;
+      background: var(--border);
+      overflow: hidden;
+    }
+
+    .entry-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      background: var(--bar);
+      transition: width 0.25s;
+    }
+
+    .entry-count {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      white-space: nowrap;
+      min-width: 30px;
+      text-align: center;
+    }
+
+    .del-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--del);
+      font-size: 18px;
+      line-height: 1;
+      padding: 0 2px;
+      opacity: 0;
+      transition: opacity 0.12s, color 0.12s;
+      flex-shrink: 0;
+    }
+    .entry-row:hover .del-btn,
+    .entry-row:focus-within .del-btn { opacity: 1; }
+    .del-btn:hover { color: var(--del-hover); }
+    .del-btn:focus-visible { outline: 2px solid var(--danger-text); outline-offset: 2px; opacity: 1; }
+
+    /* ── Empty state ── */
+    .empty {
+      font-size: 14px;
+      color: var(--text3);
+      text-align: center;
+      padding: 2.5rem 0;
+    }
+
+    /* ── Footer ── */
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 1.25rem;
+    }
+
+    .count-label { font-size: 13px; color: var(--text3); }
+
+    .btn-clear {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 0.5px solid var(--danger-border);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn-clear:hover { opacity: 0.8; }
+    .btn-clear:active { transform: scale(0.98); }
+    .btn-clear:focus-visible { outline: 2px solid var(--danger-text); outline-offset: 2px; }
+
+    /* ── Confirm banner ── */
+    .confirm-row {
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 0.75rem;
+      padding: 10px 14px;
+      background: var(--danger-bg);
+      border: 0.5px solid var(--danger-border);
+      border-radius: 10px;
+    }
+    .confirm-row span { font-size: 13px; color: var(--danger-text); flex: 1; }
+
+    .btn-yes {
+      background: var(--danger-text);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 5px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-yes:hover { opacity: 0.85; }
+    .btn-yes:focus-visible { outline: 2px solid var(--danger-text); outline-offset: 2px; }
+
+    .btn-no {
+      background: var(--bg2);
+      color: var(--text2);
+      border: 0.5px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-no:hover { background: var(--bg3); }
+    .btn-no:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ── Visually hidden (a11y) ── */
+    .sr-only {
+      position: absolute;
+      width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <a href="#entry-input" class="skip-link">Skip to input</a>
+
+  <div class="app">
+    <header>
+      <h1>Entry tracker</h1>
+      <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" aria-label="Toggle colour theme">
+        <span id="theme-icon" aria-hidden="true">☀</span>
+        <span id="theme-label">Light</span>
+      </button>
+    </header>
+
+    <main>
+      <section aria-label="Add entry">
+        <div class="input-row" role="search">
+          <label for="entry-input" class="sr-only">New entry</label>
+          <input
+            type="text"
+            id="entry-input"
+            placeholder="Add an entry…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="New entry"
+          />
+          <button class="btn-add" onclick="addEntry()" aria-label="Add entry">Add</button>
+        </div>
+      </section>
+
+      <section aria-label="Entry list" aria-live="polite" aria-atomic="false">
+        <div id="list"></div>
+      </section>
+
+      <div id="confirm-clear" class="confirm-row" role="alertdialog" aria-labelledby="confirm-msg">
+        <span id="confirm-msg">Clear all entries?</span>
+        <button class="btn-no" onclick="hideConfirm()">Cancel</button>
+        <button class="btn-yes" onclick="confirmClear()">Clear all</button>
+      </div>
+
+      <footer id="footer" style="display:none" aria-label="Summary and actions">
+        <span class="count-label" id="count-label" aria-live="polite"></span>
+        <button class="btn-clear" onclick="showConfirm()">Clear entries</button>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY  = 'entry-tracker-v1';
+    const THEME_KEY    = 'entry-tracker-theme';
+
+    /* ── Storage ── */
+    function load() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+      catch { return {}; }
+    }
+    function save(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    /* ── Theme ── */
+    function loadTheme() {
+      const stored   = localStorage.getItem(THEME_KEY);
+      const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      applyTheme(stored || preferred, false);
+    }
+
+    function applyTheme(t, store = true) {
+      document.body.setAttribute('data-theme', t);
+      document.getElementById('theme-icon').textContent  = t === 'dark' ? '◑' : '☀';
+      document.getElementById('theme-label').textContent = t === 'dark' ? 'Dark' : 'Light';
+      document.getElementById('theme-btn').setAttribute('aria-pressed', t === 'dark');
+      if (store) localStorage.setItem(THEME_KEY, t);
+    }
+
+    function toggleTheme() {
+      applyTheme(document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    }
+
+    /* ── Helpers ── */
+    function esc(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escAttr(s) {
+      return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    }
+
+    /* ── Render ── */
+    function render() {
+      const data    = load();
+      const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
+      const list    = document.getElementById('list');
+      const footer  = document.getElementById('footer');
+      const confirm = document.getElementById('confirm-clear');
+
+      list.innerHTML = '';
+
+      if (entries.length === 0) {
+        list.innerHTML = '<p class="empty">No entries yet — add one above.</p>';
+        footer.style.display  = 'none';
+        confirm.style.display = 'none';
+        return;
+      }
+
+      footer.style.display = 'flex';
+      const total = Object.values(data).reduce((a, b) => a + b, 0);
+      document.getElementById('count-label').textContent =
+        `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${total} total`;
+
+      const max = entries[0][1] || 1;
+
+      entries.forEach(([name, count]) => {
+        const pct = Math.round((count / max) * 100);
+        const row = document.createElement('div');
+        row.className  = 'entry-row';
+        row.tabIndex   = 0;
+        row.setAttribute('role', 'button');
+        row.setAttribute('aria-label', `${name}, ${count} vote${count === 1 ? '' : 's'}. Click to increment.`);
+        row.innerHTML  = `
+          <div class="entry-inner">
+            <div class="entry-name">${esc(name)}</div>
+            <div class="entry-bar-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+              <div class="entry-bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <span class="entry-count" aria-hidden="true">${count}</span>
+          <button class="del-btn" aria-label="Remove ${esc(name)}" onclick="removeEntry(event,'${escAttr(name)}')">×</button>
+        `;
+        row.addEventListener('click', () => increment(name));
+        row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); increment(name); } });
+        list.appendChild(row);
+      });
+    }
+
+    /* ── Actions ── */
+    function addEntry() {
+      const inp  = document.getElementById('entry-input');
+      const name = inp.value.trim();
+      if (!name) return;
+      const data = load();
+      data[name] = (data[name] || 0) + 1;
+      save(data);
+      inp.value = '';
+      render();
+    }
+
+    function increment(name) {
+      const data = load();
+      if (data[name] === undefined) return;
+      data[name] += 1;
+      save(data);
+      render();
+    }
+
+    function removeEntry(e, name) {
+      e.stopPropagation();
+      const data = load();
+      delete data[name];
+      save(data);
+      render();
+    }
+
+    function showConfirm() {
+      document.getElementById('confirm-clear').style.display = 'flex';
+      document.getElementById('footer').style.display = 'none';
+      document.querySelector('.btn-no').focus();
+    }
+    function hideConfirm() {
+      document.getElementById('confirm-clear').style.display = 'none';
+      document.getElementById('footer').style.display = 'flex';
+    }
+    function confirmClear() {
+      save({});
+      document.getElementById('confirm-clear').style.display = 'none';
+      render();
+    }
+
+    /* ── Init ── */
+    document.getElementById('entry-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addEntry();
+    });
+
+    loadTheme();
+    render();
+  </script>
+</body>
+</html>
